@@ -21,6 +21,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get direct => '直连';
 
   @override
+  String get processSplitTitle => '按应用分流';
+
+  @override
+  String get processSplitEnable => '仅选中的应用走代理';
+
+  @override
+  String get processSplitModeWhitelist => '白名单：其他应用全部直连';
+
+  @override
+  String get processSplitModeOverlay => '仅添加进程规则：其他流量保留订阅分流';
+
+  @override
+  String get processSplitExit => '代理出口';
+
+  @override
+  String get processSplitSearchHint => '搜索进程名';
+
+  @override
+  String get processSplitEmpty => '没有匹配的进程';
+
+  @override
+  String get processSplitWhitelistNotice =>
+      '会在本配置规则之前插入 MATCH,DIRECT：未选中的应用全部直连，命中兜底后不再继续匹配后续订阅规则。';
+
+  @override
+  String get processSplitSelected => '已选应用';
+
+  @override
+  String get processSplitLoading => '正在读取进程…';
+
+  @override
   String get dashboard => '仪表盘';
 
   @override

@@ -129,6 +129,66 @@ abstract class AppLocalizations {
   /// **'Direct'**
   String get direct;
 
+  /// No description provided for @processSplitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-app split'**
+  String get processSplitTitle;
+
+  /// No description provided for @processSplitEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Route only selected apps through the proxy'**
+  String get processSplitEnable;
+
+  /// No description provided for @processSplitModeWhitelist.
+  ///
+  /// In en, this message translates to:
+  /// **'Whitelist: all other apps connect directly'**
+  String get processSplitModeWhitelist;
+
+  /// No description provided for @processSplitModeOverlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Process rules only: other traffic keeps subscription routing'**
+  String get processSplitModeOverlay;
+
+  /// No description provided for @processSplitExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy exit'**
+  String get processSplitExit;
+
+  /// No description provided for @processSplitSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search process name'**
+  String get processSplitSearchHint;
+
+  /// No description provided for @processSplitEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching process'**
+  String get processSplitEmpty;
+
+  /// No description provided for @processSplitWhitelistNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Inserts MATCH,DIRECT before this profile\'s rules. Unselected apps go direct, and later subscription rules are not evaluated once the fallback matches.'**
+  String get processSplitWhitelistNotice;
+
+  /// No description provided for @processSplitSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected'**
+  String get processSplitSelected;
+
+  /// No description provided for @processSplitLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading processes…'**
+  String get processSplitLoading;
+
   /// No description provided for @dashboard.
   ///
   /// In en, this message translates to:

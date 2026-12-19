@@ -1,5 +1,8 @@
+import 'dart:io' show Platform;
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/process_split/process_split_sheet.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
@@ -65,6 +68,14 @@ class OutboundModeCard extends ConsumerWidget {
           DashboardCardHeader(
             glyph: AppGlyphs.split,
             title: context.appLocalizations.outbound,
+            trailing: [
+              if (!noProfile && Platform.isWindows)
+                DashboardIconButton(
+                  glyph: AppGlyphs.appsList,
+                  tooltip: context.appLocalizations.processSplitTitle,
+                  onPressed: () => showProcessSplitSheet(context),
+                ),
+            ],
           ),
           const SizedBox(height: 12),
           if (noProfile)
@@ -206,6 +217,12 @@ class OutboundModeBar extends ConsumerWidget {
                       ],
                     ),
             ),
+            if (!noProfile && Platform.isWindows)
+              DashboardIconButton(
+                glyph: AppGlyphs.appsList,
+                tooltip: appLocalizations.processSplitTitle,
+                onPressed: () => showProcessSplitSheet(context),
+              ),
           ],
         ),
       ),

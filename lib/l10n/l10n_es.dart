@@ -21,6 +21,39 @@ class AppLocalizationsEs extends AppLocalizations {
   String get direct => 'Directo';
 
   @override
+  String get processSplitTitle => 'Per-app split';
+
+  @override
+  String get processSplitEnable => 'Route only selected apps through the proxy';
+
+  @override
+  String get processSplitModeWhitelist =>
+      'Whitelist: all other apps connect directly';
+
+  @override
+  String get processSplitModeOverlay =>
+      'Process rules only: other traffic keeps subscription routing';
+
+  @override
+  String get processSplitExit => 'Proxy exit';
+
+  @override
+  String get processSplitSearchHint => 'Search process name';
+
+  @override
+  String get processSplitEmpty => 'No matching process';
+
+  @override
+  String get processSplitWhitelistNotice =>
+      'Inserts MATCH,DIRECT before this profile\'s rules. Unselected apps go direct, and later subscription rules are not evaluated once the fallback matches.';
+
+  @override
+  String get processSplitSelected => 'Selected';
+
+  @override
+  String get processSplitLoading => 'Loading processes…';
+
+  @override
   String get dashboard => 'Panel';
 
   @override
