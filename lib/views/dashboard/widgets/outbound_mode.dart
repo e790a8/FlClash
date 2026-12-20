@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/process_split/process_split_actions.dart';
 import 'package:fl_clash/features/process_split/process_split_sheet.dart';
 import 'package:fl_clash/features/process_split/process_split_store.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -49,6 +51,33 @@ void changeOutboundMode(WidgetRef ref, Mode mode) {
   ref.read(setupActionProvider.notifier).changeMode(mode);
 }
 
+/// Selecting rule/global/direct leaves process mode: the core mode changes and
+/// the managed process block is removed while the app selection is retained.
+void selectCoreMode(WidgetRef ref, int? profileId, Mode mode) {
+  changeOutboundMode(ref, mode);
+  if (profileId != null) {
+    unawaited(ProcessSplitActions.deactivate(ref, profileId));
+  }
+}
+
+/// Tapping the process segment re-applies a saved setup directly; the active
+/// segment (or a first run without a saved exit/apps) opens the editor.
+Future<void> onProcessSegmentTap(
+  BuildContext context,
+  WidgetRef ref,
+  int? profileId,
+  bool active,
+) async {
+  if (active || profileId == null) {
+    await showProcessSplitSheet(context);
+    return;
+  }
+  final restored = await ProcessSplitActions.activateSaved(ref, profileId);
+  if (!restored && context.mounted) {
+    await showProcessSplitSheet(context);
+  }
+}
+
 class OutboundModeCard extends ConsumerWidget {
   const OutboundModeCard({super.key});
 
@@ -63,6 +92,10 @@ class OutboundModeCard extends ConsumerWidget {
     final style = AppTextStyle.footnote.of(context, emphasized: true);
     final noProfile = _hasNoProfile(ref);
     final showProcess = !noProfile && Platform.isWindows;
+    final profileId = ref.watch(currentProfileIdProvider);
+    final splitActive = profileId == null
+        ? false
+        : ref.watch(processSplitEnabledProvider(profileId)).value ?? false;
     return DashboardCard(
       semanticLabel: context.appLocalizations.outboundMode,
       child: Column(
@@ -86,14 +119,14 @@ class OutboundModeCard extends ConsumerWidget {
                 for (final (index, item) in Mode.values.indexed)
                   Expanded(
                     child: ConnectedButton(
-                      selected: item == mode,
+                      selected: !splitActive && item == mode,
                       first: index == 0,
                       last: index == Mode.values.length - 1 && !showProcess,
                       outer: _outer,
                       inner: 12,
                       background: tone,
                       semanticLabel: item.label,
-                      onTap: () => changeOutboundMode(ref, item),
+                      onTap: () => selectCoreMode(ref, profileId, item),
                       builder: (foreground) => SizedBox(
                         height: 52,
                         child: Column(
@@ -119,9 +152,18 @@ class OutboundModeCard extends ConsumerWidget {
                 if (showProcess)
                   Expanded(
                     child: ProcessSegmentButton(
+                      active: splitActive,
                       outer: _outer,
                       vertical: true,
                       labelStyle: style,
+                      onTap: () => unawaited(
+                        onProcessSegmentTap(
+                          context,
+                          ref,
+                          profileId,
+                          splitActive,
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -150,6 +192,10 @@ class OutboundModeBar extends ConsumerWidget {
     final style = AppTextStyle.subheadline.of(context, emphasized: true);
     final noProfile = _hasNoProfile(ref);
     final showProcess = !noProfile && Platform.isWindows;
+    final profileId = ref.watch(currentProfileIdProvider);
+    final splitActive = profileId == null
+        ? false
+        : ref.watch(processSplitEnabledProvider(profileId)).value ?? false;
     return DashboardCard(
       semanticLabel: appLocalizations.outboundMode,
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -188,7 +234,7 @@ class OutboundModeBar extends ConsumerWidget {
                         for (final (index, item) in Mode.values.indexed)
                           Expanded(
                             child: ConnectedButton(
-                              selected: item == mode,
+                              selected: !splitActive && item == mode,
                               first: index == 0,
                               last:
                                   index == Mode.values.length - 1 &&
@@ -197,7 +243,7 @@ class OutboundModeBar extends ConsumerWidget {
                               inner: 10,
                               background: DashboardColors.of(context).tone,
                               semanticLabel: item.label,
-                              onTap: () => changeOutboundMode(ref, item),
+                              onTap: () => selectCoreMode(ref, profileId, item),
                               builder: (foreground) => Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 spacing: 6,
@@ -222,9 +268,18 @@ class OutboundModeBar extends ConsumerWidget {
                         if (showProcess)
                           Expanded(
                             child: ProcessSegmentButton(
+                              active: splitActive,
                               outer: outer,
                               vertical: false,
                               labelStyle: style,
+                              onTap: () => unawaited(
+                                onProcessSegmentTap(
+                                  context,
+                                  ref,
+                                  profileId,
+                                  splitActive,
+                                ),
+                              ),
                             ),
                           ),
                       ],
@@ -237,26 +292,26 @@ class OutboundModeBar extends ConsumerWidget {
   }
 }
 
-/// The extra “process” segment: it opens the per-app split sheet and shows
-/// whether managed process rules are active. It is not a real clash mode.
-class ProcessSegmentButton extends ConsumerWidget {
+/// The mutually exclusive process segment. Its [active] state is derived from
+/// the managed split block; the core itself stays in rule mode underneath.
+class ProcessSegmentButton extends StatelessWidget {
   const ProcessSegmentButton({
     super.key,
+    required this.active,
+    required this.onTap,
     required this.outer,
     required this.vertical,
     required this.labelStyle,
   });
 
+  final bool active;
+  final VoidCallback onTap;
   final double outer;
   final bool vertical;
   final TextStyle labelStyle;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final profileId = ref.watch(currentProfileIdProvider);
-    final active = profileId == null
-        ? false
-        : ref.watch(processSplitEnabledProvider(profileId)).value ?? false;
+  Widget build(BuildContext context) {
     final label = context.appLocalizations.processSplitSegment;
     return ConnectedButton(
       selected: active,
@@ -266,7 +321,7 @@ class ProcessSegmentButton extends ConsumerWidget {
       inner: vertical ? 12 : 10,
       background: DashboardColors.of(context).tone,
       semanticLabel: label,
-      onTap: () => showProcessSplitSheet(context),
+      onTap: onTap,
       builder: (foreground) {
         final icon = GlyphIcon(AppGlyphs.appsList, size: 18, color: foreground);
         final text = Text(

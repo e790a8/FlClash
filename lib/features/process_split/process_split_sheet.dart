@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'process_split_actions.dart';
 import 'process_split_store.dart';
 
 /// Opens the desktop per-process split sheet from the outbound dashboard.
@@ -175,56 +176,10 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
       ref.read(setupActionProvider.notifier).changeMode(Mode.rule);
     }
 
-    final rulesNotifier = ref.read(profileRulesProvider(profileId).notifier);
-    final currentIds =
-        ref.read(profileRulesProvider(profileId)).value?.map((rule) {
-          return rule.id;
-        }).toSet() ??
-        const <int>{};
-
-    final staleIds = _data.managedIds.where(currentIds.contains);
-    if (staleIds.isNotEmpty) {
-      rulesNotifier.delAll(staleIds);
-    }
-
-    final ProcessSplitData saved;
-    if (_data.enabled && _data.apps.isNotEmpty && _data.exit.isNotEmpty) {
-      final apps = [..._data.apps]
-        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      final rules = <Rule>[
-        for (final exe in apps) Rule.parse('PROCESS-NAME,$exe,${_data.exit}'),
-        if (_data.mode == ProcessSplitMode.whitelist)
-          Rule.parse('MATCH,DIRECT'),
-      ];
-      rulesNotifier.putAll(rules);
-      saved = ProcessSplitData(
-        enabled: true,
-        mode: _data.mode,
-        exit: _data.exit,
-        apps: apps,
-        ruleIds: [for (final rule in rules) rule.id],
-        matchId: _data.mode == ProcessSplitMode.whitelist
-            ? rules.last.id
-            : null,
-      );
-    } else {
-      // Disabling or saving with no selected app removes the managed block.
-      saved = ProcessSplitData(
-        enabled: false,
-        mode: _data.mode,
-        exit: _data.exit,
-        apps: _data.apps,
-      );
-    }
-
-    await ProcessSplitStore.save(profileId, saved);
+    await ProcessSplitActions.publish(ref, profileId, _data);
     if (!mounted) {
       return;
     }
-    ref.invalidate(processSplitEnabledProvider(profileId));
-    ref
-        .read(setupActionProvider.notifier)
-        .applyProfileDebounce(force: true, silence: true);
     Navigator.of(context).pop();
   }
 
