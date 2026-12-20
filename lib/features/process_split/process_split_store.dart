@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// How the managed process rules interact with the subscription's own rules.
@@ -141,15 +143,88 @@ class ProcessSplitStore {
     );
   }
 
-  /// Lists distinct executable image names via `tasklist`.
+  /// Enumerates running apps with friendly names, window titles and cached
+  /// icons via a single Windows PowerShell/CIM pass.
   ///
-  /// CSV output keeps parsing independent of the localized column labels.
-  /// Image names are ASCII in practice, so Latin-1 decoding avoids a GBK
-  /// code-page failure on localized Windows.
-  static Future<List<String>> listWindowsProcesses() async {
+  /// The script writes UTF-8 JSON itself so localized titles are not subject
+  /// to the console code page; icon PNGs are cached under the temp directory.
+  /// Falls back to bare `tasklist` image names when PowerShell is unavailable.
+  static Future<List<ProcessApp>> listWindowsApps() async {
     if (!Platform.isWindows) {
       return const [];
     }
+    try {
+      final temp = Directory.systemTemp;
+      final jsonPath = p.join(temp.path, 'flclash_processes.json');
+      final iconDir = Directory(p.join(temp.path, 'flclash_icons'));
+      await iconDir.create(recursive: true);
+
+      await Process.run(
+        'powershell.exe',
+        const [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          _processScript,
+        ],
+        environment: {
+          ...Platform.environment,
+          'FLCLASH_PROC_JSON': jsonPath,
+          'FLCLASH_ICON_DIR': iconDir.path,
+        },
+      );
+
+      final file = File(jsonPath);
+      if (await file.exists()) {
+        var text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+        if (text.isNotEmpty && text.codeUnitAt(0) == 0xFEFF) {
+          text = text.substring(1);
+        }
+        final decoded = jsonDecode(text);
+        final rows = decoded is List
+            ? decoded
+            : decoded is Map
+            ? [decoded]
+            : const [];
+        final apps = <ProcessApp>[];
+        for (final row in rows) {
+          if (row is! Map) {
+            continue;
+          }
+          final exe = row['exe'] as String?;
+          if (exe == null || exe.isEmpty) {
+            continue;
+          }
+          String? optional(String key) {
+            final value = row[key];
+            return value is String && value.isNotEmpty ? value : null;
+          }
+
+          apps.add(
+            ProcessApp(
+              exe: exe,
+              path: optional('path'),
+              label: (optional('label') ?? '').trim(),
+              windowTitle: (optional('title') ?? '').trim(),
+              hasWindow: row['window'] == true,
+              iconPath: optional('icon'),
+            ),
+          );
+        }
+        if (apps.isNotEmpty) {
+          return apps;
+        }
+      }
+    } catch (_) {
+      // Fall through to the ASCII-safe tasklist enumeration.
+    }
+    return [for (final name in await _tasklistNames()) ProcessApp(exe: name)];
+  }
+
+  /// Distinct executable image names from `tasklist`, used as a fallback.
+  static Future<List<String>> _tasklistNames() async {
     try {
       final result = await Process.run(
         'tasklist',
@@ -180,4 +255,117 @@ class ProcessSplitStore {
       return const [];
     }
   }
+
+  static const _processScript = r'''
+$ErrorActionPreference = 'SilentlyContinue'
+$out = $env:FLCLASH_PROC_JSON
+$iconDir = $env:FLCLASH_ICON_DIR
+New-Item -ItemType Directory -Force -Path $iconDir | Out-Null
+Add-Type -AssemblyName System.Drawing
+$titles = @{}
+$handles = @{}
+Get-Process | ForEach-Object {
+  try {
+    if ($_.MainWindowHandle -ne 0) {
+      $handles[$_.Id] = $true
+      if ($_.MainWindowTitle) { $titles[$_.Id] = $_.MainWindowTitle }
+    }
+  } catch {}
 }
+$map = @{}
+foreach ($p in (Get-CimInstance Win32_Process)) {
+  $name = $p.Name
+  if (-not $name -or $name -notmatch '\.(exe|com|cmd|bat)$') { continue }
+  $key = $name.ToLowerInvariant()
+  $pidValue = 0
+  try { $pidValue = [int]$p.ProcessId } catch {}
+  $title = ''
+  if ($titles.ContainsKey($pidValue)) { $title = $titles[$pidValue] }
+  $hasWindow = $handles.ContainsKey($pidValue)
+  if (-not $map.ContainsKey($key)) {
+    $path = $p.ExecutablePath
+    $desc = ''
+    if ($path -and (Test-Path -LiteralPath $path)) {
+      try {
+        $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+        if ($vi.FileDescription) { $desc = $vi.FileDescription.Trim() }
+      } catch {}
+    }
+    $icon = ''
+    if ($path -and (Test-Path -LiteralPath $path)) {
+      try {
+        $ticks = (Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks
+        $sha = [System.Security.Cryptography.SHA1]::Create()
+        $hashBytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($path.ToLowerInvariant() + $ticks))
+        $hash = ([BitConverter]::ToString($hashBytes) -replace '-', '').Substring(0, 20)
+        $png = Join-Path $iconDir ($hash + '.png')
+        if (-not (Test-Path -LiteralPath $png)) {
+          $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
+          $bmp = $ico.ToBitmap()
+          $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp.Dispose()
+          $ico.Dispose()
+        }
+        if (Test-Path -LiteralPath $png) { $icon = $png }
+      } catch {}
+    }
+    $map[$key] = [PSCustomObject]@{
+      exe = $name
+      path = $path
+      label = $desc
+      title = $title
+      window = $hasWindow
+      icon = $icon
+    }
+  } else {
+    $item = $map[$key]
+    if (-not $item.window -and $hasWindow) { $item.window = $true }
+    if (-not $item.title -and $title) { $item.title = $title }
+  }
+}
+$jsonText = ($map.Values | Sort-Object exe | ConvertTo-Json -Compress -Depth 3)
+if (-not $jsonText) { $jsonText = '[]' }
+[IO.File]::WriteAllText($out, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
+''';
+}
+
+/// A process image shown in the picker. Selected apps that are not running
+/// are represented with [running] false so they can still be removed.
+class ProcessApp {
+  const ProcessApp({
+    required this.exe,
+    this.path,
+    this.label = '',
+    this.windowTitle = '',
+    this.hasWindow = false,
+    this.iconPath,
+    this.running = true,
+  });
+
+  /// Image name used by `PROCESS-NAME`, e.g. `chrome.exe`.
+  final String exe;
+  final String? path;
+
+  /// Friendly file description, falling back to [exe].
+  final String label;
+  final String windowTitle;
+  final bool hasWindow;
+  final String? iconPath;
+  final bool running;
+
+  String get displayName => label.isNotEmpty ? label : exe;
+}
+
+/// Whether a profile has an active managed process split, used to highlight
+/// the outbound segment. Errors resolve to false so the dashboard never fails.
+final processSplitEnabledProvider = FutureProvider.family<bool, int>((
+  ref,
+  profileId,
+) async {
+  try {
+    final data = await ProcessSplitStore.load(profileId);
+    return data.enabled && data.apps.isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+});

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/process_split/process_split_sheet.dart';
+import 'package:fl_clash/features/process_split/process_split_store.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
@@ -61,6 +62,7 @@ class OutboundModeCard extends ConsumerWidget {
     final tone = DashboardColors.of(context).tone;
     final style = AppTextStyle.footnote.of(context, emphasized: true);
     final noProfile = _hasNoProfile(ref);
+    final showProcess = !noProfile && Platform.isWindows;
     return DashboardCard(
       semanticLabel: context.appLocalizations.outboundMode,
       child: Column(
@@ -68,14 +70,6 @@ class OutboundModeCard extends ConsumerWidget {
           DashboardCardHeader(
             glyph: AppGlyphs.split,
             title: context.appLocalizations.outbound,
-            trailing: [
-              if (!noProfile && Platform.isWindows)
-                DashboardIconButton(
-                  glyph: AppGlyphs.appsList,
-                  tooltip: context.appLocalizations.processSplitTitle,
-                  onPressed: () => showProcessSplitSheet(context),
-                ),
-            ],
           ),
           const SizedBox(height: 12),
           if (noProfile)
@@ -94,7 +88,7 @@ class OutboundModeCard extends ConsumerWidget {
                     child: ConnectedButton(
                       selected: item == mode,
                       first: index == 0,
-                      last: index == Mode.values.length - 1,
+                      last: index == Mode.values.length - 1 && !showProcess,
                       outer: _outer,
                       inner: 12,
                       background: tone,
@@ -122,6 +116,14 @@ class OutboundModeCard extends ConsumerWidget {
                       ),
                     ),
                   ),
+                if (showProcess)
+                  Expanded(
+                    child: ProcessSegmentButton(
+                      outer: _outer,
+                      vertical: true,
+                      labelStyle: style,
+                    ),
+                  ),
               ],
             ),
         ],
@@ -147,6 +149,7 @@ class OutboundModeBar extends ConsumerWidget {
     final outer = dashboardCardRadius(density) - _inset;
     final style = AppTextStyle.subheadline.of(context, emphasized: true);
     final noProfile = _hasNoProfile(ref);
+    final showProcess = !noProfile && Platform.isWindows;
     return DashboardCard(
       semanticLabel: appLocalizations.outboundMode,
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -187,7 +190,9 @@ class OutboundModeBar extends ConsumerWidget {
                             child: ConnectedButton(
                               selected: item == mode,
                               first: index == 0,
-                              last: index == Mode.values.length - 1,
+                              last:
+                                  index == Mode.values.length - 1 &&
+                                  !showProcess,
                               outer: outer,
                               inner: 10,
                               background: DashboardColors.of(context).tone,
@@ -214,18 +219,81 @@ class OutboundModeBar extends ConsumerWidget {
                               ),
                             ),
                           ),
+                        if (showProcess)
+                          Expanded(
+                            child: ProcessSegmentButton(
+                              outer: outer,
+                              vertical: false,
+                              labelStyle: style,
+                            ),
+                          ),
                       ],
                     ),
             ),
-            if (!noProfile && Platform.isWindows)
-              DashboardIconButton(
-                glyph: AppGlyphs.appsList,
-                tooltip: appLocalizations.processSplitTitle,
-                onPressed: () => showProcessSplitSheet(context),
-              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The extra “process” segment: it opens the per-app split sheet and shows
+/// whether managed process rules are active. It is not a real clash mode.
+class ProcessSegmentButton extends ConsumerWidget {
+  const ProcessSegmentButton({
+    super.key,
+    required this.outer,
+    required this.vertical,
+    required this.labelStyle,
+  });
+
+  final double outer;
+  final bool vertical;
+  final TextStyle labelStyle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profileId = ref.watch(currentProfileIdProvider);
+    final active = profileId == null
+        ? false
+        : ref.watch(processSplitEnabledProvider(profileId)).value ?? false;
+    final label = context.appLocalizations.processSplitSegment;
+    return ConnectedButton(
+      selected: active,
+      first: false,
+      last: true,
+      outer: outer,
+      inner: vertical ? 12 : 10,
+      background: DashboardColors.of(context).tone,
+      semanticLabel: label,
+      onTap: () => showProcessSplitSheet(context),
+      builder: (foreground) {
+        final icon = GlyphIcon(AppGlyphs.appsList, size: 18, color: foreground);
+        final text = Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: labelStyle.copyWith(color: foreground),
+        );
+        if (vertical) {
+          return SizedBox(
+            height: 52,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 2,
+              children: [icon, text],
+            ),
+          );
+        }
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 6,
+          children: [
+            icon,
+            Flexible(child: text),
+          ],
+        );
+      },
     );
   }
 }

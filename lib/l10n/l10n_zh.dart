@@ -36,7 +36,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get processSplitExit => '代理出口';
 
   @override
-  String get processSplitSearchHint => '搜索进程名';
+  String get processSplitSearchHint => '搜索应用、窗口或进程名';
 
   @override
   String get processSplitEmpty => '没有匹配的进程';
@@ -50,6 +50,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get processSplitLoading => '正在读取进程…';
+
+  @override
+  String get processSplitSegment => '进程';
+
+  @override
+  String get processSplitFilterApps => '窗口应用';
+
+  @override
+  String get processSplitFilterAll => '全部进程';
+
+  @override
+  String get processSplitNotRunning => '未运行';
 
   @override
   String get dashboard => '仪表盘';

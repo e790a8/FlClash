@@ -54,6 +54,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get processSplitLoading => 'Loading processes…';
 
   @override
+  String get processSplitSegment => 'Process';
+
+  @override
+  String get processSplitFilterApps => 'Window apps';
+
+  @override
+  String get processSplitFilterAll => 'All processes';
+
+  @override
+  String get processSplitNotRunning => 'Not running';
+
+  @override
   String get dashboard => '대시보드';
 
   @override

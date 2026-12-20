@@ -162,7 +162,7 @@ abstract class AppLocalizations {
   /// No description provided for @processSplitSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search process name'**
+  /// **'Search apps, windows or processes'**
   String get processSplitSearchHint;
 
   /// No description provided for @processSplitEmpty.
@@ -188,6 +188,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Loading processes…'**
   String get processSplitLoading;
+
+  /// No description provided for @processSplitSegment.
+  ///
+  /// In en, this message translates to:
+  /// **'Process'**
+  String get processSplitSegment;
+
+  /// No description provided for @processSplitFilterApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Window apps'**
+  String get processSplitFilterApps;
+
+  /// No description provided for @processSplitFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All processes'**
+  String get processSplitFilterAll;
+
+  /// No description provided for @processSplitNotRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Not running'**
+  String get processSplitNotRunning;
 
   /// No description provided for @dashboard.
   ///

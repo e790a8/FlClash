@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/clash_config.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -29,8 +33,9 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
   int? _profileId;
   ProcessSplitData _initial = const ProcessSplitData();
   ProcessSplitData _data = const ProcessSplitData();
-  List<String> _processes = const [];
+  List<ProcessApp> _apps = const [];
   String _query = '';
+  bool _windowOnly = true;
   bool _loading = true;
   bool _saving = false;
 
@@ -55,7 +60,7 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
         .catchError((_) => const <Rule>[]);
 
     final stored = await ProcessSplitStore.load(profileId);
-    final processes = await ProcessSplitStore.listWindowsProcesses();
+    final apps = await ProcessSplitStore.listWindowsApps();
     var data = stored;
     if (data.exit.isEmpty) {
       final config = ref.read(clashConfigProvider(profileId)).value;
@@ -72,7 +77,7 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
       _profileId = profileId;
       _initial = data;
       _data = data;
-      _processes = processes;
+      _apps = apps;
       _loading = false;
     });
   }
@@ -162,6 +167,14 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
     }
     setState(() => _saving = true);
 
+    // Process rules are only evaluated by the core in rule mode.
+    if (_data.enabled &&
+        _data.apps.isNotEmpty &&
+        _data.exit.isNotEmpty &&
+        ref.read(patchClashConfigProvider).mode != Mode.rule) {
+      ref.read(setupActionProvider.notifier).changeMode(Mode.rule);
+    }
+
     final rulesNotifier = ref.read(profileRulesProvider(profileId).notifier);
     final currentIds =
         ref.read(profileRulesProvider(profileId)).value?.map((rule) {
@@ -208,6 +221,7 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
     if (!mounted) {
       return;
     }
+    ref.invalidate(processSplitEnabledProvider(profileId));
     ref
         .read(setupActionProvider.notifier)
         .applyProfileDebounce(force: true, silence: true);
@@ -234,20 +248,52 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
 
     final query = _query.trim().toLowerCase();
     final selected = _data.apps.toSet();
-    final visible =
-        _processes
-            .where(
-              (name) => query.isEmpty || name.toLowerCase().contains(query),
-            )
-            .toList()
-          ..sort((a, b) {
-            final rankA = selected.contains(a) ? 0 : 1;
-            final rankB = selected.contains(b) ? 0 : 1;
-            if (rankA != rankB) {
-              return rankA - rankB;
-            }
-            return a.toLowerCase().compareTo(b.toLowerCase());
-          });
+    final known = _apps.map((app) => app.exe.toLowerCase()).toSet();
+
+    // Selected exes that are not running stay in the list so they can be
+    // unchecked at any time.
+    final merged = <ProcessApp>[
+      ..._apps,
+      for (final exe in _data.apps)
+        if (!known.contains(exe.toLowerCase()))
+          ProcessApp(exe: exe, label: exe, running: false),
+    ];
+
+    bool isWindowApp(ProcessApp app) =>
+        app.hasWindow || app.windowTitle.isNotEmpty;
+
+    final visible = merged.where((app) {
+      if (query.isNotEmpty) {
+        return app.displayName.toLowerCase().contains(query) ||
+            app.exe.toLowerCase().contains(query) ||
+            app.windowTitle.toLowerCase().contains(query);
+      }
+      if (_windowOnly && !selected.contains(app.exe) && !isWindowApp(app)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    int rank(ProcessApp app) {
+      if (selected.contains(app.exe)) {
+        return 0;
+      }
+      if (isWindowApp(app)) {
+        return 1;
+      }
+      if (app.running) {
+        return 2;
+      }
+      return 3;
+    }
+
+    visible.sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) {
+        return byRank;
+      }
+      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+    });
 
     return Scaffold(
       title: l10n.processSplitTitle,
@@ -313,6 +359,58 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
                 hintText: l10n.processSplitSearchHint,
               ),
             ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 36,
+              child: ConnectedButtonGroup(
+                children: [
+                  Expanded(
+                    child: ConnectedButton(
+                      selected: _windowOnly,
+                      first: true,
+                      last: false,
+                      outer: 12,
+                      inner: 10,
+                      background: context.colorScheme.surfaceContainerHighest,
+                      semanticLabel: l10n.processSplitFilterApps,
+                      onTap: () => setState(() => _windowOnly = true),
+                      builder: (foreground) => Center(
+                        child: Text(
+                          l10n.processSplitFilterApps,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.footnote
+                              .of(context, emphasized: true)
+                              .copyWith(color: foreground),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ConnectedButton(
+                      selected: !_windowOnly,
+                      first: false,
+                      last: true,
+                      outer: 12,
+                      inner: 10,
+                      background: context.colorScheme.surfaceContainerHighest,
+                      semanticLabel: l10n.processSplitFilterAll,
+                      onTap: () => setState(() => _windowOnly = false),
+                      builder: (foreground) => Center(
+                        child: Text(
+                          l10n.processSplitFilterAll,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.footnote
+                              .of(context, emphasized: true)
+                              .copyWith(color: foreground),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(top: 12, bottom: 4),
               child: Text(
@@ -320,14 +418,16 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
                 style: AppTextStyle.footnote.of(context),
               ),
             ),
-            for (final name in visible)
+            for (final app in visible)
               DecorationListItem(
-                title: Text(name),
-                isSelected: selected.contains(name),
-                trailing: selected.contains(name)
+                leading: _ProcessIcon(app: app),
+                title: Text(app.displayName),
+                subtitle: _subtitleFor(app, l10n.processSplitNotRunning),
+                isSelected: selected.contains(app.exe),
+                trailing: selected.contains(app.exe)
                     ? const SelectionCheck()
                     : null,
-                onPressed: () => _toggleApp(name),
+                onPressed: () => _toggleApp(app.exe),
               ),
             if (visible.isEmpty)
               Padding(
@@ -337,6 +437,48 @@ class _ProcessSplitSheetState extends ConsumerState<ProcessSplitSheet> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget? _subtitleFor(ProcessApp app, String notRunning) {
+    final text = !app.running
+        ? notRunning
+        : app.windowTitle.isNotEmpty && app.windowTitle != app.displayName
+        ? app.windowTitle
+        : app.exe != app.displayName
+        ? app.exe
+        : null;
+    if (text == null || text.isEmpty) {
+      return null;
+    }
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyle.footnote.of(context),
+    );
+  }
+}
+
+class _ProcessIcon extends StatelessWidget {
+  const _ProcessIcon({required this.app});
+
+  final ProcessApp app;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconPath = app.iconPath;
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: iconPath != null
+          ? Image.file(
+              File(iconPath),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) =>
+                  const GlyphIcon(AppGlyphs.appsList, size: 22),
+            )
+          : const GlyphIcon(AppGlyphs.appsList, size: 22),
     );
   }
 }

@@ -38,7 +38,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get processSplitExit => 'Proxy exit';
 
   @override
-  String get processSplitSearchHint => 'Search process name';
+  String get processSplitSearchHint => 'Search apps, windows or processes';
 
   @override
   String get processSplitEmpty => 'No matching process';
@@ -52,6 +52,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get processSplitLoading => 'Loading processes…';
+
+  @override
+  String get processSplitSegment => 'Process';
+
+  @override
+  String get processSplitFilterApps => 'Window apps';
+
+  @override
+  String get processSplitFilterAll => 'All processes';
+
+  @override
+  String get processSplitNotRunning => 'Not running';
 
   @override
   String get dashboard => 'Dashboard';
