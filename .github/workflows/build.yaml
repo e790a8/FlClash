@@ -34,7 +34,7 @@ jobs:
     name: Dart
     # A private copy pays for its Actions minutes, so it runs the checks only when
     # started by hand.
-    if: &checks github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: &checks github.event_name == 'workflow_dispatch' || (github.repository == 'concord-net/FlClash' && !github.event.repository.private)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
